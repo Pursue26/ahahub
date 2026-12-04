@@ -1,0 +1,34 @@
+/*
+ * 操作与编译方法：把下面的内容拷贝到 ebf_linux_kernel/arch/arm/boot/dts/imx6ull-mmc-npi.dts 根节点下
+ * cd ~/embedfire/imx6ull/ebf_linux_kernel
+ * make ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- npi_v7_defconfig
+ * make ARCH=arm -j4 CROSS_COMPILE=arm-linux-gnueabihf- dtbs
+ *
+ * 编译后，拷贝到开发板 /usr/lib/linux-image-4.19.35-imx6/imx6ull-mmc-npi.dtb 后重启
+ * 重启添加后，通过 ls /proc/device-tree 查看加载的设备树节点
+        debian@npi:/proc/device-tree$ tree ./led_test/
+        ./led_test/
+        |-- #address-cells
+        |-- #size-cells
+        |-- name
+        `-- rgb_led_red@0x0209C0000
+            |-- compatible
+            |-- name
+            |-- reg
+            `-- status
+
+        1 directory, 7 files
+        debian@npi:/proc/device-tree$ 
+ */
+
+/* 在 imx6ull-mmc-npi.dts 设备树文件的根节点下添加 led_test 节点 */
+led_test {
+    #address-cells = <1>;
+    #size-cells = <1>;
+
+    rgb_led_red@0x0209C0000 {
+        compatible = "fire,rgb_led_red";
+        reg = <0x0209C0000 0x00000020>;
+        status = "okay";
+    };
+};

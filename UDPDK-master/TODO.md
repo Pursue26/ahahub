@@ -1,0 +1,31 @@
+- DPDK 用户态协议栈
+  - ARP
+    - Ethernet ARP
+      - ARP Request - DPDK 主动、定时地广播查询
+      - ARP Reply - DPDK 收到请求时被动回复
+      - ARP Cache - DPDK 收到回复后添加/更新 IP-MAC 映射，过期清理
+      - 命令行 - 查看 ARP 表、添加/删除静态 ARP 实例
+    - Other
+      - KNI 到内核协议栈处理
+  - IP
+    - IP Fragmentation/Defragmentation
+  - ICMP
+    - Ping
+      - ICMP Echo request
+      - ICMP Echo reply
+      - 命令行 - DPDK 主动 ping
+    - Other
+      - KNI 到内核协议栈处理
+  - UDP
+    - 协议栈支持、性能优化
+    - Posix-like API
+      - 非阻塞模式 - fcntl API、EAGAIN 支持
+      - 阻塞模式
+    - Socket 负载均衡完善 - SO_REUSEADDR&SO_REUSEPORT
+    - 类 Linux Epoll API - epoll_create&epoll_ctl&epoll_wait
+    - Socket pair API - libevent 库需要
+    - 命令行 - 数据包统计、分析
+  - 其它协议报文
+    - KNI 到内核协议栈处理
+  - 路由
+    - 如何借用内核的路由表到 DPDK

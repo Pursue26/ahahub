@@ -1,0 +1,109 @@
+/*
+ * 设备树插件与设备树一样使用 DTC 工具编译，只不过设备树编译为 .dtb，而设备树插件编译为 .dtbo。
+ * 
+ * 修改内核目录 ebf_linux_kernel/arch/arm/boot/dts/overlays 下的 Makefile，
+ * 添加我们的设备树插件目标，并把设备树插件文件放在同级目录下。
+ * 
+ * 切换到内核根目录下进行编译，生产的 .dtbo 位于 ebf_linux_kernel/arch/arm/boot/dts/overlays 目录下：
+ * cd ~/embedfire/imx6ull/ebf_linux_kernel
+ * make ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- npi_v7_defconfig
+ * make ARCH=arm -j4 CROSS_COMPILE=arm-linux-gnueabihf- dtbs
+ * 
+ * uboot 加载编写好的设备树插件：
+ * 拷贝到目标路径：cp imx-fire-rgb-led.dtbo /usr/lib/linux-image-4.19.35-imx6/overlays/
+ * 修改 uboot 配置，系统启动过程中会自动从 /boot/uEnv.txt 读取要加载的设备树插件：增加一行 dtoverlay=/usr/lib/linux-image-4.19.35-imx6/overlays/imx-fire-rgb-led.dtbo
+ * 
+ * 重启添加后，通过 ls /proc/device-tree 查看加载的设备树节点
+ */
+
+/dts-v1/;
+/plugin/;
+
+#include "../imx6ul-pinfunc.h"
+#include "../imx6ull-pinfunc-snvs.h"
+#include "dt-bindings/gpio/gpio.h"
+
+/ {
+    fragment@0 {
+        target-path = "/";
+        __overlay__ {
+            /* ========== RGB LED & BUTTON 设备节点 ========== */
+            rgb_led_button {
+                compatible = "fire,rgb-led-button";
+                /* ------------------------------------------------------
+                 * pinctrl 配置
+                 * pinctrl-names: 定义状态名称列表
+                 * pinctrl-0:     定义 "default" 状态的引脚配置
+                 * 
+                 * 注意：多个配置组用逗号分隔，会同时应用
+                 *   - pinctrl_rgb_led:    配置 led-gpios 中 3 个 LED 引脚为输出模式
+                 *   - pinctrl_rgb_button: 配置 button-gpios 中 1 个 Button 引脚为输入模式
+                 * ------------------------------------------------------ */
+                pinctrl-names = "default";
+		        pinctrl-0 = <&pinctrl_rgb_led>, <&pinctrl_rgb_button>;
+                led-gpios = <&gpio1 4 GPIO_ACTIVE_LOW>,
+                            <&gpio4 20 GPIO_ACTIVE_LOW>,
+                            <&gpio4 19 GPIO_ACTIVE_LOW>;
+                button-gpios = <&gpio5 1 GPIO_ACTIVE_HIGH>;
+                status = "okay";
+            };
+        };
+    };
+
+    /*
+     * pinctrl 子系统的工作原理：
+     * 在 &iomuxc 节点下定义引脚配置组（如 pinctrl_rgb_led）
+     * 在设备节点（如 rgb_led）中通过 pinctrl-0 = <&pinctrl_rgb_led>; 引用
+     * 内核在初始化设备时，会自动应用这个引脚配置
+     */
+    fragment@1 {
+        target = <&iomuxc>; // 使用 target 引用一个标签
+        __overlay__ {
+            /* ========== 定义RGB LED的引脚配置组 ========== */
+            pinctrl_rgb_led: rgb_led {
+                /*
+                * fsl,pins 是自定义的属性名
+                * 宏定义在 #include imx6ull.dtsi 时引入（实际定义在 imx6ull-pinfunc.h 文件内）
+                * 宏展开后包含：mux_reg  pad_reg  input_reg  mux_mode  input_val
+                *              复用寄存器偏移  PAD寄存器偏移  输入寄存器偏移  复用模式  输入值（引脚为输入模式时使用）
+                *      最后一项的魔数 0x000010B1 为对应引脚的 PAD 寄存器的属性值
+                */
+                fsl,pins = <
+                    MX6UL_PAD_GPIO1_IO04__GPIO1_IO04    0x000010B1
+                    MX6UL_PAD_CSI_HSYNC__GPIO4_IO20     0x000010B1
+                    MX6UL_PAD_CSI_VSYNC__GPIO4_IO19     0x000010B1
+                >;
+            };
+        };
+    };
+
+    /*
+     * 这个设备树插件与我使用的 GPIO 资源冲突，可通过 cat /sys/kernel/debug/gpio 查看
+     * 我们需要禁用它，以让我的驱动 devm_gpiod_get_index 正常工作，否则报错 -EBUSY
+     * 为了确保成功禁用这个插件，我们的插件要在这个插件后面被 overlay，它们的加载都定义在 /boot/uEvn.txt 中
+     */
+    fragment@2 {
+        target-path = "/normal_led";
+        __overlay__ {
+            status = "disabled"; // 如果节点已经存在，则 disabled 它，否则创建一个节点并设置为 disabled
+        };
+    };
+
+    fragment@3 {
+        target = <&iomuxc_snvs>; // GPIO5_IO01 由 iomuxc_snvs 管理
+        __overlay__ {
+            pinctrl_rgb_button: rgb_button {
+                fsl,pins = <
+                    MX6ULL_PAD_SNVS_TAMPER1__GPIO5_IO01 0x000110A1
+                >;
+            };
+        };
+    };
+
+    fragment@4 {
+        target-path = "/sgpio-keys";
+        __overlay__ {
+            status = "disabled";
+        };
+    };
+};

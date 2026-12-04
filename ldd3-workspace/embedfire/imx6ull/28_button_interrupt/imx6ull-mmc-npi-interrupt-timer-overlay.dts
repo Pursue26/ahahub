@@ -1,0 +1,83 @@
+/*
+ * 设备树插件与设备树一样使用 DTC 工具编译，只不过设备树编译为 .dtb，而设备树插件编译为 .dtbo。
+ * 
+ * 修改内核目录 ebf_linux_kernel/arch/arm/boot/dts/overlays 下的 Makefile，
+ * 添加我们的设备树插件目标，并把设备树插件文件放在同级目录下。
+ * 
+ * 切换到内核根目录下进行编译，生产的 .dtbo 位于 ebf_linux_kernel/arch/arm/boot/dts/overlays 目录下：
+ * cd ~/embedfire/imx6ull/ebf_linux_kernel
+ * make ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- npi_v7_defconfig
+ * make ARCH=arm -j4 CROSS_COMPILE=arm-linux-gnueabihf- dtbs
+ * 
+ * uboot 加载编写好的设备树插件：
+ * 拷贝到目标路径：cp imx-fire-rgb-led.dtbo /usr/lib/linux-image-4.19.35-imx6/overlays/
+ * 修改 uboot 配置，系统启动过程中会自动从 /boot/uEnv.txt 读取要加载的设备树插件：增加一行 dtoverlay=/usr/lib/linux-image-4.19.35-imx6/overlays/imx-fire-rgb-led.dtbo
+ * 
+ * 重启添加后，通过 ls /proc/device-tree 查看加载的设备树节点
+ */
+
+/dts-v1/;
+/plugin/;
+
+#include "../imx6ul-pinfunc.h"
+#include "../imx6ull-pinfunc-snvs.h"
+#include "dt-bindings/interrupt-controller/irq.h"
+#include "dt-bindings/gpio/gpio.h"
+
+/ {
+    fragment@0 {
+        target-path = "/";
+        __overlay__ {
+            button_interrupt {
+                compatible = "fire,button_interrupt";
+                pinctrl-names = "default";
+                pinctrl-0 = <&pinctrl_button_interrupt &pinctrl_button_interrupt_snvs>;
+                led-gpios = <&gpio1 4 GPIO_ACTIVE_LOW>,
+                            <&gpio4 20 GPIO_ACTIVE_LOW>,
+                            <&gpio4 19 GPIO_ACTIVE_LOW>;
+                button-gpios = <&gpio5 1 GPIO_ACTIVE_HIGH>;
+                interrupt-parent = <&gpio5>;
+                interrupts = <1 IRQ_TYPE_EDGE_RISING>; // 中断引脚 中断方式
+                status = "okay";
+            };
+        };
+    };
+
+    fragment@1 {
+        target = <&iomuxc>;
+        __overlay__ {
+            pinctrl_button_interrupt: buttongrp {
+                fsl,pins = <
+                    MX6UL_PAD_GPIO1_IO04__GPIO1_IO04    0x000010B1
+                    MX6UL_PAD_CSI_HSYNC__GPIO4_IO20     0x000010B1
+                    MX6UL_PAD_CSI_VSYNC__GPIO4_IO19     0x000010B1
+                >;
+            };
+        };
+    };
+
+    fragment@2 {
+        target = <&iomuxc_snvs>; // GPIO5_IO01 由 iomuxc_snvs 管理
+        __overlay__ {
+            pinctrl_button_interrupt_snvs: buttongrp_snvs {
+                fsl,pins = <
+                    MX6ULL_PAD_SNVS_TAMPER1__GPIO5_IO01 0x000110A1
+                >;
+            };
+        };
+    };
+
+    fragment@3 {
+        target-path = "/normal_led";
+        __overlay__ {
+            status = "disabled"; // 关闭与冲突的设备节点
+        };
+    };
+
+    fragment@4 {
+        target-path = "/sgpio-keys";
+        __overlay__ {
+            status = "disabled"; // 关闭与冲突的设备节点
+        };
+    };
+};

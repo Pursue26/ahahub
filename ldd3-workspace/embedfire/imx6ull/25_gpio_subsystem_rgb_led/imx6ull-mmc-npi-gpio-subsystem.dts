@@ -1,0 +1,151 @@
+/*
+ * 操作与编译方法：
+ * cd ~/embedfire/imx6ull/ebf_linux_kernel
+ * make ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- npi_v7_defconfig
+ * make ARCH=arm -j4 CROSS_COMPILE=arm-linux-gnueabihf- dtbs
+ * 
+ * 编译后，拷贝到开发板 /usr/lib/linux-image-4.19.35-imx6/imx6ull-mmc-npi.dtb 后重启
+ * 重启添加后，通过 ls /proc/device-tree 查看加载的设备树节点
+ */
+
+// ----------------------------------------------------------------------------------
+
+/*
+ * SoC 级定义：
+ * 在 ebf_linux_kernel/arch/arm/boot/dts/imx6ull.dtsi 中 /soc/aips1 父节点下定义了 iomuxc 节点
+ * 指定了 IOMUXC 的基地址和占用的内存空间
+ */
+/ {
+	/* 省略原有内容 */
+
+	soc {
+		/* 省略原有内容 */
+
+		aips1: aips-bus@2000000 { // AIPS（ARM IP Bus）总线节点，标签为aips1
+			/* 省略原有内容 */
+
+			/* ========== GPIO1 控制器节点 ========== */
+			gpio1: gpio@209c000 {
+					compatible = "fsl,imx6ul-gpio", "fsl,imx35-gpio";
+					reg = <0x209c000 0x4000>;
+					interrupts = <GIC_SPI 66 IRQ_TYPE_LEVEL_HIGH>, // 两个中断号：66和67，均为GIC共享外设中断，高电平触发
+								<GIC_SPI 67 IRQ_TYPE_LEVEL_HIGH>;  // GPIO1有32个引脚，分为两组（0-15和16-31），每组一个中断
+					clocks = <&clks IMX6UL_CLK_GPIO1>; // 时钟引用：使用GPIO1的时钟（来自时钟控制器clks）
+					gpio-controller; // 空属性：声明该节点是一个GPIO控制器
+					#gpio-cells = <2>; // GPIO描述符需要2个Cell（引脚号 + 有效电平）
+					interrupt-controller; // 空属性：声明该节点也是一个中断控制器
+					#interrupt-cells = <2>; // 中断描述符需要2个Cell（引脚号 + 触发类型）
+					// GPIO引脚范围映射：
+					// 第1组：GPIO1的0-9号引脚对应IOMUXC的23-32号引脚
+					// 第2组：GPIO1的10-15号引脚对应IOMUXC的17-22号引脚
+					// 第3组：GPIO1的16-31号引脚对应IOMUXC的33-48号引脚
+					gpio-ranges = <&iomuxc 0 23 10>, <&iomuxc 10 17 6>,
+								<&iomuxc 16 33 16>;
+			};
+
+			gpio4: gpio@20a8000 {
+					compatible = "fsl,imx6ul-gpio", "fsl,imx35-gpio";
+					reg = <0x20a8000 0x4000>;
+					interrupts = <GIC_SPI 72 IRQ_TYPE_LEVEL_HIGH>,
+									<GIC_SPI 73 IRQ_TYPE_LEVEL_HIGH>;
+					clocks = <&clks IMX6UL_CLK_GPIO4>;
+					gpio-controller;
+					#gpio-cells = <2>;
+					interrupt-controller;
+					#interrupt-cells = <2>;
+					// GPIO引脚范围映射：
+					// 第1组：GPIO4的0-16号引脚对应IOMUXC的94-110号引脚
+					// 第2组：GPIO4的17-28号引脚对应IOMUXC的117-128号引脚
+					gpio-ranges = <&iomuxc 0 94 17>, <&iomuxc 17 117 12>;
+			};
+
+			/* ========== IOMUXC 引脚复用控制器节点 ========== */
+			iomuxc: iomuxc@20e0000 {
+				compatible = "fsl,imx6ul-iomuxc";
+				reg = <0x20e0000 0x4000>;
+			};
+
+			/* 省略原有内容 */
+		};
+
+		/* 省略原有内容 */
+	};
+
+	/* 省略原有内容 */
+};
+
+// ----------------------------------------------------------------------------------
+
+/*
+ * 板级引脚配置：
+ * 在 ebf_linux_kernel/arch/arm/boot/dts/imx6ull-mmc-npi.dts 中的 &iomuxc 引用节点下，
+ * 将 RGB 灯使用的引脚添加到 pinctrl 子系统
+ */
+/ {
+	/* 省略原有内容 */
+};
+
+/* ========== 引用iomuxc节点，添加引脚配置 ========== */
+&iomuxc { // 引用在imx6ull.dtsi中定义的iomuxc标签
+	pinctrl-names = "default"; // 定义引脚状态名称：default（默认状态）
+	pinctrl-0 = <&pinctrl_hog_1>; // 默认状态对应的引脚配置
+
+	/* 省略原有内容 */
+
+	/* ========== 定义RGB LED的引脚配置组 ========== */
+	pinctrl_rgb_led: rgb_led { // 标签pinctrl_rgb_led，节点名rgb_led
+		/*
+		 * fsl,pins 是自定义的属性名
+		 * 宏定义在 #include imx6ull.dtsi 时引入（实际定义在 imx6ull-pinfunc.h 文件内）
+		 * 宏展开后包含：mux_reg  pad_reg  input_reg  mux_mode  input_val
+		 *              复用寄存器偏移  PAD寄存器偏移  输入寄存器偏移  复用模式  输入值（引脚为输入模式时使用）
+		 *      最后一项的魔数 0x000010B1 为对应引脚的 PAD 寄存器的属性值
+		 */
+		fsl,pins = <
+			MX6UL_PAD_GPIO1_IO04__GPIO1_IO04	0x000010B1
+			MX6UL_PAD_CSI_HSYNC__GPIO4_IO20		0x000010B1
+			MX6UL_PAD_CSI_VSYNC__GPIO4_IO19		0x000010B1
+		>;
+	};
+};
+
+// ----------------------------------------------------------------------------------
+
+/*
+ * 板级设备节点：
+ * 在 ebf_linux_kernel/arch/arm/boot/dts/imx6ull-mmc-npi.dts 中的 / 根节点下
+ * 添加 rgb_led 设备树节点
+ */
+/ {
+	model = "Embedfire i.MX6ULL Board";
+	compatible = "fsl,imx6ull-14x14-evk", "fsl,imx6ull";
+
+	/* 省略原有内容 */
+
+	/* ========== RGB LED 设备节点 ========== */
+	rgb_led {
+		compatible = "fire,rgb-led";
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&pinctrl_rgb_led>; // 默认状态下引用上面定义的 RGB LED 引脚配置
+
+		/*
+		 * 自定义属性：分别描述三个 LED 灯对应的 GPIO
+		 * 这里取名为 [con-id]-gpios 是对应 devm_gpiod_get 接口
+		 * 值格式：<&GPIO控制器  引脚编号  有效电平>
+		 */
+		red-gpios = <&gpio1 4 GPIO_ACTIVE_LOW>;
+		green-gpios = <&gpio4 20 GPIO_ACTIVE_LOW>;
+		blue-gpios = <&gpio4 19 GPIO_ACTIVE_LOW>;
+
+		/*
+		 * 用一个属性，包含3个GPIO：红色、绿色、蓝色，使用 devm_gpiod_get_index 接口
+		 * 上面和这里二选一即可
+		 */
+		// led-gpios = <&gpio1 4 GPIO_ACTIVE_LOW>,
+		//             <&gpio4 20 GPIO_ACTIVE_LOW>,
+		//             <&gpio4 19 GPIO_ACTIVE_LOW>;
+
+		state = "okay";
+	};
+};

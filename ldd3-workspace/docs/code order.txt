@@ -1,0 +1,11 @@
+misc-modules\hello.c
+misc-modules\hellop.c
+scull\main.c
+misc-modules\sleepy.c
+misc-modules\complete.c
+scull\pipe.c
+misc-modules\jit.c
+misc-modules\jiq.c
+scullc\main.c
+scullp\main.c
+scullv\main.c

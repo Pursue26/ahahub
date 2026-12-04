@@ -1,0 +1,101 @@
+/*
+ * 设备树插件与设备树一样使用 DTC 工具编译，只不过设备树编译为 .dtb，而设备树插件编译为 .dtbo。
+ * 
+ * 修改内核目录 ebf_linux_kernel/arch/arm/boot/dts/overlays 下的 Makefile，
+ * 添加我们的设备树插件目标，并把设备树插件文件放在同级目录下。
+ * 
+ * 切换到内核根目录下进行编译，生产的 .dtbo 位于 ebf_linux_kernel/arch/arm/boot/dts/overlays 目录下：
+ * cd ~/embedfire/imx6ull/ebf_linux_kernel
+ * make ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- npi_v7_defconfig
+ * make ARCH=arm -j4 CROSS_COMPILE=arm-linux-gnueabihf- dtbs
+ * 
+ * uboot 加载编写好的设备树插件：
+ * 拷贝到目标路径：cp imx-fire-rgb-led.dtbo /usr/lib/linux-image-4.19.35-imx6/overlays/
+ * 修改 uboot 配置，系统启动过程中会自动从 /boot/uEnv.txt 读取要加载的设备树插件：增加一行 dtoverlay=/usr/lib/linux-image-4.19.35-imx6/overlays/imx-fire-rgb-led.dtbo
+ * 
+ * 重启添加后，通过 ls /proc/device-tree 查看加载的设备树节点
+ */
+
+/dts-v1/;
+/plugin/;
+
+#include "../imx6ul-pinfunc.h"
+#include "dt-bindings/gpio/gpio.h"
+
+/ {
+    fragment@0 {
+        target-path = "/";
+        __overlay__ {
+            /* 在这里添加要插入的节点 */
+            rgb_led {
+                #address-cells = <1>;
+                #size-cells = <1>;
+                compatible = "fire,rgb-led";
+                ranges;
+
+                /* Pin83 - GPIO1_IO04 */
+                rgb_led_red@0x020C406C {
+                    compatible = "fire,rgb_led_red";
+                    led_pin = <4>;
+                    clock_offset = <26>;
+                    /*
+                    * reg 寄存器地址映射表：
+                    * 0x020C406C  CCM_CCGR(1)
+                    * 0x020E006C  IOMUXC_SW_MUX_CTL_PAD_GPIO1_IO(4)
+                    * 0x020E02F8  IOMUXC_SW_PAD_CTL_PAD_GPIO1_IO(4)
+                    * 0x0209C000  GPIO1_DR
+                    * 0x0209C004  GPIO1_GDIR
+                    */
+                    reg = <0x020C406C 0x00000004
+                        0x020E006C 0x00000004
+                        0x020E02F8 0x00000004
+                        0x0209C000 0x00000004
+                        0x0209C004 0x00000004>;
+                    status = "okay";
+                };
+
+                /* Pin49 - GPIO4_IO20 */
+                rgb_led_green { // 这里如果加上 @0x020C4074，则会与 rgb_led_blue 的 unit-address 相同，出现了绿灯和蓝灯控制颠倒的现象
+                    compatible = "fire,rgb_led_green";
+                    led_pin = <20>;
+                    clock_offset = <12>;
+                    /*
+                    * reg 寄存器地址映射表：
+                    * 0x020C4074  CCM_CCGR(3)
+                    * 0x020E01E0  IOMUXC_SW_MUX_CTL_PAD_CSI_HSYNC
+                    * 0x020E046C  IOMUXC_SW_PAD_CTL_PAD_CSI_HSYNC
+                    * 0x020A8000  GPIO4_DR
+                    * 0x020A8004  GPIO4_GDIR
+                    */
+                    reg = <0x020C4074 0x00000004
+                        0x020E01E0 0x00000004
+                        0x020E046C 0x00000004
+                        0x020A8000 0x00000004
+                        0x020A8004 0x00000004>;
+                    status = "okay";
+                };
+
+                /* Pin50 - GPIO4_IO19 */
+                rgb_led_blue {
+                    compatible = "fire,rgb_led_blue";
+                    led_pin = <19>;
+                    clock_offset = <12>;
+                    /*
+                    * reg 寄存器地址映射表：
+                    * 0x020C4074  CCM_CCGR(3)
+                    * 0x020E01DC  IOMUXC_SW_MUX_CTL_PAD_CSI_VSYNC
+                    * 0x020E0468  IOMUXC_SW_PAD_CTL_PAD_CSI_VSYNC
+                    * 0x020A8000  GPIO4_DR
+                    * 0x020A8004  GPIO4_GDIR
+                    */
+                    reg = <0x020C4074 0x00000004
+                        0x020E01DC 0x00000004
+                        0x020E0468 0x00000004
+                        0x020A8000 0x00000004
+                        0x020A8004 0x00000004>;
+                    status = "okay";
+                };
+            };
+        };
+    };
+};

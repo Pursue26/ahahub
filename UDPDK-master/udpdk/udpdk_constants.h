@@ -1,0 +1,67 @@
+//
+// Created by leoll2 on 9/26/20.
+// Copyright (c) 2020 Leonardo Lai. All rights reserved.
+//
+
+#ifndef UDPDK_CONSTANTS_H
+#define UDPDK_CONSTANTS_H
+
+#define MAX(a, b) ((a) > (b) ? a : b)
+#define MIN(a, b) ((a) < (b) ? a : b)
+
+#define UDPDK_NUM_SOCKETS_MAX 1024
+#define UDP_MAX_PORT 65536
+
+/* DPDK ports */
+#define UDPDK_PORT_RX 2
+#define UDPDK_PORT_TX 2
+#define UDPDK_QUEUE_RX 0
+#define UDPDK_QUEUE_TX 0
+#define UDPDK_NUM_RX_DESC_DEFAULT 8192
+#define UDPDK_NUM_TX_DESC_DEFAULT 8192
+#define UDPDK_MBUF_CACHE_SIZE 512
+#define UDPDK_MBUF_PKTMBUF_POOL_RX_NAME "UDPDK_mbuf_pool_RX"
+#define UDPDK_PKTMBUF_POOL_TX_NAME "UDPDK_mbuf_pool_TX"
+#define UDPDK_PKTMBUF_POOL_DIRECT_TX_NAME "UDPDK_mbuf_pool_direct_TX"
+#define UDPDK_PKTMBUF_POOL_INDIRECT_TX_NAME "UDPDK_mbuf_pool_indir_TX"
+
+/* Ethernet */
+#define UDPDK_JUMBO_FRAME_MAX_SIZE 0x2600
+
+/* IPv4 Fragmentation */
+#define UDPDK_NUM_FLOWS_DEF (0x1000)
+#define UDPDK_IP_FRAG_TBL_BUCKET_ENTRIES (16)
+#define UDPDK_NUM_FLOWS_MAX (UDPDK_NUM_FLOWS_DEF * UDPDK_IP_FRAG_TBL_BUCKET_ENTRIES)
+#define UDPDK_NUM_FLOWS_MIN 1
+#define UDPDK_MAX_FLOW_TTL MS_PER_S
+#define UDPDK_IPV4_MTU_DEFAULT RTE_ETHER_MTU
+#define UDPDK_MAX_PACKET_FRAG RTE_LIBRTE_IP_FRAG_MAX_FRAG
+
+/* Packet poller */
+#define UDPDK_BURST_SIZE 128
+#define UDPDK_RX_MBUF_TABLE_SIZE UDPDK_BURST_SIZE
+#define UDPDK_TX_MBUF_TABLE_SIZE (2 * MAX(UDPDK_BURST_SIZE, UDPDK_MAX_PACKET_FRAG))
+#define UDPDK_PREFETCH_OFFSET 4
+
+/* Exchange memzone */
+#define UDPDK_EXCH_MEMZONE_NAME "UDPDK_exch_desc"
+#define UDPDK_EXCH_SLOTS_NAME "UDPDK_exch_slots"
+#define UDPDK_EXCH_RING_SIZE (2048 * 1024)
+#define UDPDK_EXCH_RX_RING_NAME "UDPDK_exch_ring_%u_RX"
+#define UDPDK_EXCH_TX_RING_NAME "UDPDK_exch_ring_%u_TX"
+#define UDPDK_EXCH_BUF_SIZE UDPDK_BURST_SIZE
+
+/* L4 port switching */
+#define UDPDK_UDP_BIND_TABLE_NAME "UDPDK_btable"
+
+/* IPv4 header */
+#define UDPDK_IP_DEFTTL 64
+#define UDPDK_IP_VERSION 0x40
+#define UDPDK_IP_HDRLEN 0x05
+#define UDPDK_IP_VHL_DEF (UDPDK_IP_VERSION | UDPDK_IP_HDRLEN)
+
+/* Parser */
+#define UDPDK_MAX_ARGC 64
+#define UDPDK_MAX_ARG_LEN 256
+
+#endif // UDPDK_CONSTANTS_H
