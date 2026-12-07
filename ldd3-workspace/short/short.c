@@ -90,7 +90,7 @@ volatile unsigned long short_tail;
 DECLARE_WAIT_QUEUE_HEAD(short_queue);
 
 /* Set up our tasklet if we're doing that. */
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 9, 0))
+#if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 4, 0))
 void short_do_tasklet(unsigned long);
 DECLARE_TASKLET(short_tasklet, short_do_tasklet, 0);
 #else
@@ -299,7 +299,7 @@ static void short_setup_cdev(struct short_dev *dev, int index)
 
 static struct work_struct short_work;
 
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 9, 0))
+#if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 4, 0))
 void short_do_tasklet(unsigned long unused)
 #else
 void short_do_tasklet(struct tasklet_struct *unused)
