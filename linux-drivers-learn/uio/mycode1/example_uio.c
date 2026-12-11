@@ -48,10 +48,11 @@ static irqreturn_t example_handler(int irq, struct uio_info *uinfo)
     // 我们缓存 irq_status 值到 sys 文件系统中，供用户态驱动读取
     adapter->last_irq_status = irq_status;
 
-    /* 通知用户空间有中断发生 */
-    uio_event_notify(uinfo);
+    /* 使用 uio_event_notify() 通知用户空间有中断发生，唤醒 read 同步等待读者和 poll 异步等待读者。
+     * 这个通知在 handler 返回 IRQ_HANDLED 时被 UIO 框架执行了，所以不需要再在这里执行了。
+     */
 
-    /* 返回IRQ_HANDLED表示中断已处理 */
+    /* 返回 IRQ_HANDLED 表示中断已处理，这时 UIO 内核驱动将调用 uio_event_notify() 通知用户空间 */
     return IRQ_HANDLED;
 }
 
