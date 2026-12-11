@@ -1,5 +1,12 @@
+/*
+ * Tested with: QEMU 4.2.1, Ubuntu 20.04.6, Kernel 5.4.0
+ *              read/write register by devmem2 tools, but shall modify the source code from ulong to uint32_t
+ * Test Command:
+ *      $ ../devmem2 0xfea00008 w 8 # 计算 8 的阶乘，然后通过 dmesg 可以看到触发了中断，并完成了计算
+ *      $ ../devmem2 0xfea00008     # 读取阶乘计算后的结果
+ */
+
 #include <fcntl.h>
-#include <linux/uio.h> // 可能需要从内核头文件复制uio.h的定义
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -7,17 +14,6 @@
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <unistd.h>
-
-struct uio_info_user {
-    char name[32];
-    char version[32];
-    int  max_maps;
-};
-
-/* 如果系统头文件没有，可以简单定义UIO相关的ioctl命令 */
-#ifndef UIO_GETINFO
-#define UIO_GETINFO _IOR('U', 1, struct uio_info_user)
-#endif
 
 /* 从 sysfs 读取一个十六进制/十进制数值字符串 */
 static int read_sysfs_ulong(const char *path, unsigned long *out)
@@ -38,19 +34,19 @@ static int read_sysfs_ulong(const char *path, unsigned long *out)
 
 int main(int argc, char **argv)
 {
-    int                  uio_fd;
-    void                *bar0_vaddr;
-    uint32_t             irq_count = 0;
-    const char          *uio_device_path = "/dev/uio0"; // 根据实际设备节点调整
-    const char          *maps_dir = "/sys/class/uio/uio0/maps/map0";
-    const char          *pci_device_dir = "/sys/bus/pci/devices/0000:00:04.0";
-    struct uio_info_user info;
-    unsigned long        map_addr = 0;
-    unsigned long        map_size = 0;
-    unsigned long        map_offset = 0;
-    char                 path[256];
-    size_t               page_size;
-    unsigned long        status = 0;
+    int           uio_fd;
+    void         *bar0_vaddr;
+    uint32_t      irq_count;
+    const char   *uio_device_path = "/dev/uio0"; // 根据实际设备节点调整
+    const char   *maps_dir = "/sys/class/uio/uio0/maps/map0";
+    const char   *pci_device_dir = "/sys/bus/pci/devices/0000:00:04.0";
+    unsigned long map_addr;
+    unsigned long map_size;
+    unsigned long map_offset;
+    char          path[256];
+    size_t        page_size;
+    unsigned long status;
+    uint32_t      irq_on;
 
     /* --- 第一步：打开UIO设备文件 --- */
     uio_fd = open(uio_device_path, O_RDWR);
@@ -60,14 +56,7 @@ int main(int argc, char **argv)
     }
     printf("Successfully opened device %s\n", uio_device_path);
 
-    /* --- 第二步：获取设备信息（可选，需要内核驱动配合实现该IOCTL COMMAND） --- */
-    if (ioctl(uio_fd, UIO_GETINFO, &info) == 0) {
-        printf("Device name: %s\n", info.name);
-        printf("Driver version: %s\n", info.version);
-        printf("Number of supported memory regions: %d\n", info.max_maps);
-    }
-
-    /* --- 第三步：从 sysfs 读取 map0 的实际大小 --- */
+    /* --- 第二步：从 sysfs 读取 map0 的实际大小 --- */
     snprintf(path, sizeof(path), "%s/addr", maps_dir);
     if (read_sysfs_ulong(path, &map_addr) != 0) {
         fprintf(stderr, "Cannot read map addr, aborting\n");
@@ -91,12 +80,11 @@ int main(int argc, char **argv)
 
     page_size = getpagesize();
 
-    /* --- 第四步：内存映射 ---
-     * UIO 的 mmap offset 约定：
-     *   offset = map_id * page_size
+    /* --- 第三步：内存映射 ---
+     * UIO 的 mmap offset 约定：offset = map_id * page_size
      *   这里的 offset 是传给 mmap() 系统调用的文件偏移参数，
      *   不是 sysfs 里 maps/mapX/offset 那个文件的值。
-     * 对于 map0，offset = 0。
+     * 对于 mapN，offset = N * page_size。
      * 映射长度使用 sysfs 报告的 map0 size。
      */
     bar0_vaddr = mmap(NULL,
@@ -121,7 +109,7 @@ int main(int argc, char **argv)
     *liveness = 0x11223344;
     printf("Register value after write: 0x%08x\n", *liveness);
 
-    /* --- 第五步：中断处理循环 --- */
+    /* --- 第四步：中断处理循环 --- */
     printf("Entering interrupt wait loop... (Press Ctrl+C to exit)\n");
     while (1) {
         /* read() 会阻塞，直到内核UIO框架通知有中断发生。
@@ -133,12 +121,11 @@ int main(int argc, char **argv)
             break;
         }
 
-        printf("Received interrupt #%u!\n", irq_count);
-
         /* 这里是你的中断处理逻辑：
-         * 1. 读取设备状态寄存器，确认中断源。
-         * 2. 处理数据（例如，从DMA缓冲区读取数据包）。
-         * 3. 清除设备中的中断标志位（通过写映射的内存regs）。
+         * 1. 读取中断状态寄存器，确认中断源。
+         * 2. 清除设备的中断标志位。处理中断前，可以选择暂时禁用中断，避免中断处理期间又来中断导致业务丢失
+         * 3. 根据中断源处理数据（例如，从DMA缓冲区读取数据包）。
+         * 4. 中断处理完成后，可以告知内核中断处理已完成，重新使能中断。
          */
 
         // 1. 寄存器偏移0x24是中断状态寄存器
@@ -148,32 +135,37 @@ int main(int argc, char **argv)
         snprintf(path, sizeof(path), "%s/last_irq_status", pci_device_dir);
         read_sysfs_ulong(path, &status);
 
-        // 2. 处理具体中断
+        printf("Received interrupt #%u, status=0x%08lx!\n", irq_count, status);
+
+        // 2. 写回以清除中断标志位（最好在内核驱动完成，要不会短时间频繁触发 UIO 驱动的 uio_interrupt 函数）
+        // *(uint32_t *)((char *)bar0_vaddr + 0x64) = (uint32_t)status;
+
+        // 2.1 暂时禁用中断
+        irq_on = 0;
+        if (write(uio_fd, &irq_on, sizeof(uint32_t)) != sizeof(uint32_t)) {
+            perror("Failed to disable interrupt");
+            break;
+        }
+
+        // 3. 处理具体中断
         if (status & 0x1) {
-            /* Process IRQ BIT(0): Factorial computation done */
+            // Process IRQ BIT(0): Factorial computation done
             uint32_t result = *(uint32_t *)((char *)bar0_vaddr + 0x08);
             printf("factorial complete, result=0x%08x (%u)\n", result, result);
         }
         if (status & 0x100) {
-            /* Process IRQ BIT(8): DMA transfer complete */
+            // Process IRQ BIT(8): DMA transfer complete
             printf("DMA transfer complete\n");
         }
 
-        // 3. 写回以清除标志（取决于硬件设计）
-        // *(uint32_t *)((char *)bar0_vaddr + 0x64) = (uint32_t)status;
-
-        /* 中断处理完成后，必须向设备文件写入任意值（通常是中断计数），
-         * 以告知内核中断处理已完成，可以重新使能中断等待。
-         */
-
-        /* 向 uio 设备写回以通知内核中断完成 */
-        if (write(uio_fd, &irq_count, sizeof(irq_count)) != sizeof(irq_count)) {
-            perror("Failed to acknowledge interrupt completion");
+        // 4. 重新使能中断
+        irq_on = 1;
+        if (write(uio_fd, &irq_on, sizeof(uint32_t)) != sizeof(uint32_t)) {
+            perror("Failed to enable interrupt");
             break;
         }
     }
 
-    /* --- 清理 --- */
     munmap(bar0_vaddr, map_size);
     close(uio_fd);
     printf("Program exited.\n");

@@ -30,7 +30,7 @@ static irqreturn_t example_handler(int irq, struct uio_info *uinfo)
     struct example_uio_adapter *adapter = container_of(uinfo, struct example_uio_adapter, info);
     uint32_t                    irq_status;
 
-    dev_info(&adapter->pcidev->dev, "called\n");
+    dev_info(&adapter->pcidev->dev, "called, debug prints for testing additional interruptions\n");
 
     // 假设我们有一个状态寄存器，读取并清除中断标志
     irq_status = ioread32(adapter->bar0_addr + 0x24); // QEMU EDU Interrupt Status Register
@@ -40,8 +40,9 @@ static irqreturn_t example_handler(int irq, struct uio_info *uinfo)
 
     dev_info(&adapter->pcidev->dev, "receive a irq, irq status=0x%08x\n", irq_status);
 
-    // 写回以清除中断标志。
-    // 如果不清除会产生中断风暴，但如果清除，用户态驱动会丢失本次中断的状态，即清除前的 irq_status 值。
+#if 1 /* 最好在内核驱动清除中断标志，但也可以在用户态清除中断标志（处理好频繁中断的问题） */
+    // 写回以清除中断标志。如果不清除会产生中断风暴，但如果在内核驱动中清除，
+    // 用户态驱动会丢失本次中断的状态（即清除前的 irq_status 值）。
     iowrite32(irq_status, adapter->bar0_addr + 0x64);
 
     // 为了不产生中断风暴，同时用户态驱动能感知到此次中断的中断源，
@@ -51,8 +52,9 @@ static irqreturn_t example_handler(int irq, struct uio_info *uinfo)
     /* 使用 uio_event_notify() 通知用户空间有中断发生，唤醒 read 同步等待读者和 poll 异步等待读者。
      * 这个通知在 handler 返回 IRQ_HANDLED 时被 UIO 框架执行了，所以不需要再在这里执行了。
      */
+#endif
 
-    /* 返回 IRQ_HANDLED 表示中断已处理，这时 UIO 内核驱动将调用 uio_event_notify() 通知用户空间 */
+    /* 返回 IRQ_HANDLED 表示中断已处理，这时 UIO 内核驱动将调用 uio_event_notify() 通知用户空间的读者 */
     return IRQ_HANDLED;
 }
 
@@ -88,7 +90,7 @@ static int example_uio_probe(struct pci_dev *pcidev, const struct pci_device_id 
     int                         ret;
 
     /* 分配我们的私有数据结构 */
-    adapter = devm_kzalloc(&pcidev->dev, sizeof(*adapter), GFP_KERNEL);
+    adapter = kzalloc(sizeof(*adapter), GFP_KERNEL);
     if (!adapter)
         return -ENOMEM;
 
@@ -179,6 +181,8 @@ static void example_uio_remove(struct pci_dev *pcidev)
     adapter->bar0_addr = NULL;
     pci_release_region(pcidev, 0);
     pci_disable_device(pcidev);
+
+    kfree(adapter);
 
     dev_info(&pcidev->dev, "Example UIO device has been uninstalled\n");
 }
